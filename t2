@@ -1,0 +1,145 @@
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+
+public class StrSearch {
+  public static int naive(String text, String pattern) {
+    int n = text.length();
+    int m = pattern.length();
+    if (m == 0) return 0;
+    if (m > n) return -1;
+
+    for (int i = 0; i <= n - m; i++) {
+      int j;
+      for (j = 0; j < m; j++) {
+        if (text.charAt(i + j) != pattern.charAt(j)) {
+          break;
+        }
+      }
+      if (j == m) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  public static int boyermoore(String text, String pattern) {
+    int n = text.length();
+    int m = pattern.length();
+    if (m == 0) return 0;
+    if (m > n) return -1;
+
+    Map<Character, Integer> badChar = new HashMap<>();
+    for (int i = 0; i < m; i++) {
+      badChar.put(pattern.charAt(i), i);
+    }
+    int[] goodSuffix = goodsuf(pattern);
+
+    int i = m - 1;
+    while (i < n) {
+      int j = m - 1;
+      int textIdx = i;
+
+      while (j >= 0 && pattern.charAt(j) == text.charAt(textIdx)) {
+        j--;
+        textIdx--;
+      }
+      if (j < 0) {
+        return i - m + 1;
+      }
+      char mismatchChar = text.charAt(textIdx);
+      int badCharShift = j - badChar.getOrDefault(mismatchChar, -1);
+      int goodSuffixShift = goodSuffix[j];
+      i += Math.max(badCharShift, goodSuffixShift);
+    }
+    return -1;
+  }
+
+  private static int[] goodsuf(String pattern) {
+    int m = pattern.length();
+    int[] suffix = new int[m];
+    int[] goodSuffix = new int[m];
+    for (int i = 0; i < m; i++) suffix[i] = m;
+    for (int i = m - 2; i >= 0; i--) {
+      int j = 0;
+      while (j <= i && pattern.charAt(m - 1 - j) == pattern.charAt(i - j)) {
+        j++;
+      }
+      suffix[i] = j;
+    }
+
+    for (int i = 0; i < m; i++) goodSuffix[i] = m;
+    int j = 0;
+    for (int i = m - 1; i >= 0; i--) {
+      if (suffix[i] == i + 1) {
+        for (; j < m - 1 - i; j++) {
+          if (goodSuffix[j] == m) {
+            goodSuffix[j] = m - 1 - i;
+          }
+        }
+      }
+    }
+    for (int i = 0; i < m - 1; i++) {
+      goodSuffix[m - 1 - suffix[i]] = m - 1 - i;
+    }
+
+    return goodSuffix;
+  }
+  private static String text(int length, String alphabet) {
+    StringBuilder sb = new StringBuilder(length);
+    ThreadLocalRandom random = ThreadLocalRandom.current();
+    for (int i = 0; i < length; i++) {
+      sb.append(alphabet.charAt(random.nextInt(alphabet.length())));
+    }
+    return sb.toString();
+  }
+//запуск
+  private static void comp(String testName, String text, String pattern, int iterations) {
+    System.out.println("Длина текста: " + text.length() + ", Длина паттерна: " + pattern.length());
+
+    int warmup = Math.min(10, iterations / 2);
+    int totalNaive = 0, totalBM = 0;
+    int foundIndexNaive = -1, foundIndexBM = -1;
+
+    for (int i = 0; i < iterations; i++) {
+      long start;
+
+      start = System.nanoTime();
+      foundIndexNaive = naive(text, pattern);
+      long timeNaive = System.nanoTime() - start;
+      if (i >= warmup) totalNaive += timeNaive;
+
+      start = System.nanoTime();
+      foundIndexBM = boyermoore(text, pattern);
+      long timeBM = System.nanoTime() - start;
+      if (i >= warmup) totalBM += timeBM;
+    }
+    if (foundIndexNaive != foundIndexBM) {
+      System.err.println("Алгоритмы вернули разные результаты" + foundIndexNaive + foundIndexBM);
+    }
+
+    int validRuns = iterations - warmup;
+    double avgNaive = (totalNaive / (double) validRuns) / 1_000_000.0;
+    double avgBM = (totalBM / (double) validRuns) / 1_000_000.0;
+
+    System.out.printf("Примитивный:  %.3f мс  Найдено по индексу: %d%n", avgNaive, foundIndexNaive);
+    System.out.printf("Бойер-Мур:    %.3f мс  Найдено по индексу: %d%n", avgBM, foundIndexBM);
+  }
+
+  public static void main(String[] args) {
+    String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,!?";
+    int textSize = 2_000_000;
+    String text = text(textSize, alphabet);
+    String pattern1 = text.substring(1_000_000, 1_000_015);
+    comp("Паттерн найден в середине", text, pattern1, 50);
+
+    String pattern2 = "XYZXYZXYZXYZXYZ";
+    comp("Паттерн отсутствует", text, pattern2, 50);
+
+    String pattern3 = text.substring(textSize - 50, textSize - 35);
+    comp("Паттерн найден в конце", text, pattern3, 50);
+
+    String pattern4 = "the";
+    comp("Короткий паттерн 'the'", text, pattern4, 50);
+  }
+}
